@@ -1,0 +1,83 @@
+#region Using declarations
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.ComponentModel.DataAnnotations;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Xml.Serialization;
+using NinjaTrader.Cbi;
+using NinjaTrader.Gui;
+using NinjaTrader.Gui.Chart;
+using NinjaTrader.Gui.SuperDom;
+using NinjaTrader.Gui.Tools;
+using NinjaTrader.Data;
+using NinjaTrader.NinjaScript;
+using NinjaTrader.Core.FloatingPoint;
+
+#endregion
+
+//This namespace holds Optimization fitnesses in this folder and is required. Do not change it. 
+namespace NinjaTrader.NinjaScript.OptimizationFitnesses
+{
+	public class SQN : OptimizationFitness
+	{
+		protected override void OnStateChange()
+		{
+			if (State == State.SetDefaults)
+			{
+				Description									= @"Haciendo el SQN de Van Tharp";
+				Name										= "SQN";
+			}
+			else if (State == State.Configure)
+			{
+			}
+		}
+
+		protected override void OnCalculatePerformanceValue(StrategyBase strategy)
+		{
+			// Punto débil: Si el sistema no genera operaciones, el SQN es indefinido.
+			if (strategy.SystemPerformance.AllTrades.Count < 2)
+			{
+				Value = 0;
+				return;
+			}
+
+			double netProfit = 0;
+			List<double> tradesPnL = new List<double>();
+
+			foreach (Trade trade in strategy.SystemPerformance.AllTrades)
+			{
+				double pnl = trade.ProfitCurrency;
+				netProfit += pnl;
+				tradesPnL.Add(pnl);
+			}
+
+			double averagePnL = netProfit / tradesPnL.Count;
+			
+			// Cálculo de la Desviación Estándar
+			double sumOfSquares = 0;
+			foreach (double pnl in tradesPnL)
+			{
+				sumOfSquares += Math.Pow(pnl - averagePnL, 2);
+			}
+			
+			double stdDev = Math.Sqrt(sumOfSquares / tradesPnL.Count);
+
+			// Punto débil: Si el sistema es "demasiado perfecto" y no hay desviación, el cálculo falla.
+			if (stdDev == 0)
+			{
+				Value = 0;
+				return;
+			}
+
+			// Fórmula SQN sin límites: (Media / StdDev) * Sqrt(N)
+			// Punto débil: Favorece el overtrading al no limitar N.
+			Value = (averagePnL / stdDev) * Math.Sqrt(tradesPnL.Count);
+		}
+	}
+}
